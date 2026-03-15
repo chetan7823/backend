@@ -1,0 +1,155 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ──────────────────────────────────────────
+
+enum UserType {
+  ANONYMOUS
+  PHONE
+  EMAIL
+  ADMIN
+}
+
+enum QType {
+  MCQ
+  NUMERIC
+  PASSAGE
+}
+
+enum TestMode {
+  MOCK
+  TOPIC
+  SECTION
+}
+
+enum TestVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+// ─── Models ─────────────────────────────────────────
+
+model User {
+  id        String   @id @default(uuid())
+  type      UserType @default(ANONYMOUS)
+  deviceId  String?  @unique
+  createdAt DateTime @default(now())
+
+  attempts Attempt[]
+}
+
+model Subject {
+  id        String     @id @default(uuid())
+  name      String     @unique
+  topics    Topic[]
+  questions Question[]
+}
+
+model Topic {
+  id         String     @id @default(uuid())
+  subjectId  String
+  name       String
+  weightHint Int?
+
+  subject   Subject    @relation(fields: [subjectId], references: [id])
+  subtopics Subtopic[]
+  questions Question[]
+}
+
+model Subtopic {
+  id      String @id @default(uuid())
+  topicId String
+  name    String
+
+  topic Topic @relation(fields: [topicId], references: [id])
+}
+
+model QuestionBank {
+  id        String     @id @default(uuid())
+  name      String
+  questions Question[]
+}
+
+model Question {
+  id            String   @id @default(uuid())
+  bankId        String
+  subjectId     String
+  topicId       String
+  subtopicId    String?
+  qType         QType
+  stem          String
+  options       Json?
+  correctAnswer Json
+  explanation   String?
+  difficulty    Int      @default(3)
+  tags          String[]
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  bank         QuestionBank   @relation(fields: [bankId], references: [id])
+  subject      Subject        @relation(fields: [subjectId], references: [id])
+  topic        Topic          @relation(fields: [topicId], references: [id])
+  testLinks    TestQuestion[]
+  attemptItems AttemptItem[]
+}
+
+model Test {
+  id              String         @id @default(uuid())
+  name            String
+  mode            TestMode
+  timeLimitSec    Int
+  negativeMarking Json?
+  config          Json?
+  visibility      TestVisibility @default(PUBLIC)
+  scheduledAt     DateTime?
+  createdAt       DateTime       @default(now())
+
+  testQuestions TestQuestion[]
+  attempts      Attempt[]
+}
+
+model TestQuestion {
+  id         String @id @default(uuid())
+  testId     String
+  questionId String
+  marks      Float  @default(1)
+
+  test     Test     @relation(fields: [testId], references: [id])
+  question Question @relation(fields: [questionId], references: [id])
+
+  @@unique([testId, questionId])
+}
+
+model Attempt {
+  id           String    @id @default(uuid())
+  testId       String
+  userId       String
+  startedAt    DateTime  @default(now())
+  submittedAt  DateTime?
+  score        Float?
+  rawResponses Json?
+
+  test  Test          @relation(fields: [testId], references: [id])
+  user  User          @relation(fields: [userId], references: [id])
+  items AttemptItem[]
+}
+
+model AttemptItem {
+  id           String   @id @default(uuid())
+  attemptId    String
+  questionId   String
+  chosenAnswer Json?
+  correct      Boolean?
+  timeSpentSec Int      @default(0)
+
+  attempt  Attempt  @relation(fields: [attemptId], references: [id])
+  question Question @relation(fields: [questionId], references: [id])
+
+  @@unique([attemptId, questionId])
+}
